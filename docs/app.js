@@ -13,6 +13,8 @@
 
   var HOUR_H = 48;
 
+  var VIEW_NAMES = { month: 'Month', week: 'Week', day: 'Day', agenda: 'Agenda' };
+
   var REMINDERS = { '5': '5 minutes before', '15': '15 minutes before', '30': '30 minutes before', '60': '1 hour before', '1440': '1 day before' };
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -61,6 +63,23 @@
     min = ((min % 1440) + 1440) % 1440;
     return pad2(Math.floor(min / 60)) + ':' + pad2(min % 60);
   }
+
+  function isoWeekNumber(date) {
+    var d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    var day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  }
+
+  function tint(color, alpha) {
+    var m = /^#([0-9a-f]{6})$/i.exec(String(color));
+    if (!m) return color;
+    var n = parseInt(m[1], 16);
+    return 'rgba(' + ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + alpha + ')';
+  }
+
+  function weekdayColumn(date) { return (date.getDay() + 6) % 7; }
 
   function sortEvents(list) {
     return list.slice().sort(function (a, b) {
@@ -419,6 +438,10 @@
     viewWeek: document.getElementById('viewWeek'),
     viewDay: document.getElementById('viewDay'),
     viewAgenda: document.getElementById('viewAgenda'),
+    viewMenu: document.getElementById('viewMenu'),
+    viewMenuBtn: document.getElementById('viewMenuBtn'),
+    viewMenuLabel: document.getElementById('viewMenuLabel'),
+    tzLabel: document.getElementById('tzLabel'),
     miniMonth: document.getElementById('miniMonth'),
     calendarList: document.getElementById('calendarList'),
     newCalName: document.getElementById('newCalName'),
@@ -553,6 +576,7 @@
     Object.keys(map).forEach(function (v) {
       map[v].className = 'view-btn' + (state.view === v ? ' active' : '');
     });
+    if (els.viewMenuLabel) els.viewMenuLabel.textContent = VIEW_NAMES[state.view];
     renderMini();
     renderCalendars();
     renderMain();
@@ -568,10 +592,27 @@
     els.miniMonth.innerHTML = '';
     var head = el('div', 'mm-head');
     head.appendChild(el('span', 'mm-title', MONTHS[p.m] + ' ' + p.y));
+    var prev = el('button', 'mm-nav', '\u2039');
+    prev.type = 'button';
+    prev.title = 'Previous month';
+    prev.setAttribute('aria-label', 'Previous month');
+    prev.addEventListener('click', function () { shiftMini(-1); });
+    head.appendChild(prev);
+    var next = el('button', 'mm-nav', '\u203a');
+    next.type = 'button';
+    next.title = 'Next month';
+    next.setAttribute('aria-label', 'Next month');
+    next.addEventListener('click', function () { shiftMini(1); });
+    head.appendChild(next);
     els.miniMonth.appendChild(head);
     var grid = el('div', 'mm-grid');
-    WEEKDAYS.forEach(function (w) { grid.appendChild(el('div', 'mm-wd', w)); });
-    buildMonth(p.y, p.m).forEach(function (cell) {
+    grid.appendChild(el('div', 'mm-corner'));
+    var todayCol = weekdayColumn(new Date());
+    WEEKDAYS.forEach(function (w, i) {
+      grid.appendChild(el('div', 'mm-wd' + (i === todayCol ? ' is-today' : ''), w.charAt(0)));
+    });
+    buildMonth(p.y, p.m).forEach(function (cell, idx) {
+      if (idx % 7 === 0) grid.appendChild(el('div', 'mm-wn', String(isoWeekNumber(cell.date))));
       var c = el('div', 'mm-cell'
         + (cell.inMonth ? '' : ' outside')
         + (cell.key === today ? ' today' : '')
@@ -587,6 +628,11 @@
       grid.appendChild(c);
     });
     els.miniMonth.appendChild(grid);
+  }
+
+  function shiftMini(delta) {
+    state.cursor = addMonthsKey(state.cursor, delta);
+    render();
   }
 
   function renderCalendars() {
@@ -609,10 +655,12 @@
         renamingId = c.id;
         render();
       });
-      var toggle = el('input');
+      var toggle = el('input', 'cal-toggle');
       toggle.type = 'checkbox';
       toggle.checked = c.visible !== false;
       toggle.title = 'Show/hide';
+      toggle.style.backgroundColor = c.visible === false ? 'transparent' : c.color;
+      toggle.style.borderColor = c.visible === false ? c.color : 'transparent';
       toggle.addEventListener('change', function () {
         calendars[i].visible = toggle.checked;
         saveJSON(CALENDARS_KEY, calendars);
@@ -902,8 +950,13 @@
       (byKey[o.key] = byKey[o.key] || []).push(o);
     });
     var wrap = el('div', 'month-grid');
-    WEEKDAYS.forEach(function (w) { wrap.appendChild(el('div', 'weekday-h', w)); });
-    cells.forEach(function (cell) {
+    wrap.appendChild(el('div', 'wk-corner'));
+    var todayCol = weekdayColumn(new Date());
+    WEEKDAYS.forEach(function (w, i) {
+      wrap.appendChild(el('div', 'weekday-h' + (i === todayCol ? ' is-today' : ''), w));
+    });
+    cells.forEach(function (cell, idx) {
+      if (idx % 7 === 0) wrap.appendChild(el('div', 'wk-num', String(isoWeekNumber(cell.date))));
       var c = el('div', 'm-cell'
         + (cell.inMonth ? '' : ' outside')
         + (cell.key === today ? ' today' : '')
@@ -912,8 +965,16 @@
       c.appendChild(el('span', 'dnum', String(cell.date.getDate())));
       var list = sortOccs(byKey[cell.key] || []);
       list.slice(0, 3).forEach(function (o) {
-        var chip = el('div', 'chip', (o.allDay ? '' : timeOf(o.startMin) + ' ') + o.event.title);
-        chip.style.background = colorOf(o.event);
+        var color = colorOf(o.event);
+        var chip;
+        if (o.allDay) {
+          chip = el('div', 'chip allday', o.event.title);
+          chip.style.background = color;
+        } else {
+          chip = el('div', 'chip timed', timeOf(o.startMin) + ' ' + o.event.title);
+          chip.style.backgroundImage = 'radial-gradient(circle at 5px 50%, ' + color + ' 0 3.5px, transparent 4px)';
+        }
+        chip.title = o.event.title;
         chip.addEventListener('click', function (e) {
           if (e && e.stopPropagation) e.stopPropagation();
           openDetail(o.event);
@@ -980,7 +1041,7 @@
     var body = el('div', 'wg-body');
     var times = el('div', 'wg-times');
     for (var h = 0; h < 24; h++) {
-      times.appendChild(el('div', 'wg-hour', (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? ' AM' : ' PM')));
+      times.appendChild(el('div', 'wg-hour', pad2(h) + ':00'));
     }
     body.appendChild(times);
 
@@ -1004,7 +1065,8 @@
       }
       layoutDay((byKey[d.key] || []).filter(function (o) { return !o.allDay; })).forEach(function (o) {
         var b = el('div', 'ev-block', timeOf(o.startMin) + ' – ' + timeOf(o.endMin) + ' ' + o.event.title);
-        b.style.background = colorOf(o.event);
+        b.style.background = tint(colorOf(o.event), 0.28);
+        b.style.borderLeftColor = colorOf(o.event);
         b.style.top = (o.startMin / 60 * HOUR_H) + 'px';
         b.style.height = Math.max(20, (o.endMin - o.startMin) / 60 * HOUR_H - 2) + 'px';
         b.style.left = 'calc(' + o.leftPct + '% + 2px)';
@@ -1186,7 +1248,17 @@
     render();
   }
 
-  function setView(v) { state.view = v; render(); }
+  function setView(v) {
+    state.view = v;
+    setViewMenu(false);
+    render();
+  }
+
+  function setViewMenu(open) {
+    if (!els.viewMenu || !els.viewMenuBtn) return;
+    els.viewMenu.hidden = !open;
+    els.viewMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
 
   function goToday() {
     var t = todayKey();
@@ -1195,11 +1267,33 @@
     render();
   }
 
+  var THEME_ICONS = {
+    dark: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">'
+      + '<path d="M13.6 12.5A6.2 6.2 0 0 1 7.5 3.2 6.8 6.8 0 1 0 13.6 12.5Z" fill="currentColor"/></svg>',
+    light: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">'
+      + '<circle cx="10" cy="10" r="3.6" fill="currentColor"/>'
+      + '<g stroke="currentColor" stroke-width="1.5" stroke-linecap="round">'
+      + '<path d="M10 2.3v1.9M10 15.8v1.9M2.3 10h1.9M15.8 10h1.9M4.6 4.6l1.3 1.3M14.1 14.1l1.3 1.3M15.4 4.6l-1.3 1.3M5.9 14.1l-1.3 1.3"/>'
+      + '</g></svg>'
+  };
+
   function applyTheme(t) {
     theme = t;
     document.documentElement.dataset.theme = t;
-    els.themeToggle.textContent = t === 'dark' ? '☀️' : '🌙';
+    els.themeToggle.innerHTML = THEME_ICONS[t] || THEME_ICONS.dark;
     saveJSON(THEME_KEY, t);
+  }
+
+  function renderTimezone() {
+    if (!els.tzLabel || typeof Intl === 'undefined' || !Intl.DateTimeFormat) return;
+    var zone = '';
+    try { zone = new Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { zone = ''; }
+    var off = -new Date().getTimezoneOffset();
+    var abs = Math.abs(off);
+    var hours = Math.floor(abs / 60);
+    var mins = abs % 60;
+    var gmt = 'GMT' + (off < 0 ? '-' : '+') + hours + (mins ? ':' + pad2(mins) : '');
+    els.tzLabel.textContent = zone ? gmt + ' \u00b7 ' + zone : gmt;
   }
 
   els.prevBtn.addEventListener('click', function () { shiftPeriod(-1); });
@@ -1213,6 +1307,12 @@
   els.viewWeek.addEventListener('click', function () { setView('week'); });
   els.viewDay.addEventListener('click', function () { setView('day'); });
   els.viewAgenda.addEventListener('click', function () { setView('agenda'); });
+  if (els.viewMenuBtn) {
+    els.viewMenuBtn.addEventListener('click', function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      setViewMenu(!!(els.viewMenu && els.viewMenu.hidden));
+    });
+  }
   els.eventForm.addEventListener('submit', onSave);
   els.evAllDay.addEventListener('change', updateTimeFields);
   els.evCalendar.addEventListener('change', updateCalDot);
@@ -1228,6 +1328,13 @@
   els.newCalColorBtn.addEventListener('click', function (e) {
     if (e && e.stopPropagation) e.stopPropagation();
     togglePalette({ mode: 'new' }, els.newCalColorBtn);
+  });
+  document.addEventListener('click', function (e) {
+    if (!els.viewMenu || !els.viewMenuBtn || els.viewMenu.hidden) return;
+    var node = e && e.target;
+    if (node && els.viewMenuBtn.contains && els.viewMenuBtn.contains(node)) return;
+    if (node && els.viewMenu.contains && els.viewMenu.contains(node)) return;
+    setViewMenu(false);
   });
   document.addEventListener('click', function (e) {
     if (els.calColorPop.hidden) return;
@@ -1259,7 +1366,7 @@
   document.addEventListener('keydown', function (e) {
     var tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (e.key === 'Escape') { closeModals(); closePalette(); closeCalDel(); return; }
+    if (e.key === 'Escape') { closeModals(); closePalette(); closeCalDel(); setViewMenu(false); return; }
     if (e.key === 'ArrowLeft') shiftPeriod(-1);
     else if (e.key === 'ArrowRight') shiftPeriod(1);
   });
@@ -1269,6 +1376,7 @@
     calendars.forEach(function (c) { if (c.url) refreshUrlCalendar(c, {}); });
   }
   applyTheme(theme);
+  renderTimezone();
   els.newCalColorBtn.style.background = pendingColor;
   render();
 })();
