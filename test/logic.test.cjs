@@ -184,11 +184,11 @@ assert.ok(asideBlock && asideBlock[0].indexOf('calColorPop') === -1 && /<div id=
   'color palette is a direct child of body, outside the scrollable sidebar, so it always floats above the calendar');
 
 // In light mode the sidebar stays dark.
-assert.ok(/:root\[data-theme="light"\]\s+\.sidebar\s*\{[^}]*background:\s*#1e1d29/.test(css),
+assert.ok(/:root\[data-theme="light"\]\s+\.sidebar\s*\{[^}]*background:\s*#16141b/.test(css),
   'light theme keeps the sidebar dark');
 
 // In light mode the top bar is dark too, matching the sidebar.
-assert.ok(/:root\[data-theme="light"\]\s+\.topbar\s*\{[^}]*--panel:\s*#1e1d29/.test(css),
+assert.ok(/:root\[data-theme="light"\]\s+\.topbar\s*\{[^}]*--panel:\s*#1b1924/.test(css),
   'light theme keeps the top bar dark');
 
 // Mini calendar: today is a filled chip so it stays readable on the dark sidebar.
@@ -196,21 +196,21 @@ assert.ok(/\.mm-cell\.today\s*\{[^}]*background:\s*var\(--accent\)[^}]*color:\s*
   'mini-calendar today uses a filled chip for contrast');
 
 // Week highlight in the mini calendar is one continuous box across the whole week row.
-assert.ok(/\.mm-cell\.in-week\s*\{[^}]*margin:\s*0 -1px/.test(css),
+assert.ok(/\.mm-cell\.in-week\s*\{[^}]*margin:\s*1px 0/.test(css),
   'week cells close the grid gaps so the highlight is continuous');
-assert.ok(/\.mm-cell\.in-week:nth-child\(7n\+1\)\s*\{[^}]*border-radius:\s*6px 0 0 6px/.test(css)
-  && /\.mm-cell\.in-week:nth-child\(7n\)\s*\{[^}]*border-radius:\s*0 6px 6px 0/.test(css),
+assert.ok(/\.mm-cell\.in-week:nth-child\(8n\+2\)\s*\{[^}]*border-radius:\s*5px 0 0 5px/.test(css)
+  && /\.mm-cell\.in-week:nth-child\(8n\)\s*\{[^}]*border-radius:\s*0 5px 5px 0/.test(css),
   'week box draws only the outer edges with rounded ends');
 
-// Week/day header: the selected date is a small filled circle around the number.
+// Week/day header: today is a filled chip and the selected date a ring around the number.
 const numRule = css.match(/\.wg-day-h \.wg-num\s*\{([^}]*)\}/);
-assert.ok(numRule && /border-radius:\s*50%/.test(numRule[1]) && /width:\s*30px/.test(numRule[1]),
-  'week/day header number renders as a small circle');
+assert.ok(numRule && /border-radius:\s*6px/.test(numRule[1]) && /min-width:\s*30px/.test(numRule[1]),
+  'week/day header number is a rounded block sized for two digits');
 const selRule = css.match(/\.wg-day-h\.selected \.wg-num\s*\{([^}]*)\}/);
 assert.ok(selRule && /outline:\s*2px solid var\(--accent\)/.test(selRule[1]) && !/background:\s*var\(--accent\)/.test(selRule[1]),
-  'selected day is drawn as a ring so it differs from the filled today circle');
+  'selected day is drawn as a ring so it differs from the filled today chip');
 const todayRule = css.match(/\.wg-day-h\.today \.wg-num\s*\{([^}]*)\}/);
-assert.ok(todayRule && /background:\s*var\(--today\)/.test(todayRule[1]), 'today keeps its filled circle');
+assert.ok(todayRule && /background:\s*var\(--accent\)/.test(todayRule[1]), 'today keeps its filled chip');
 
 // The sidebar never scrolls; everything in it stays visible.
 assert.ok(/\.sidebar\s*\{[^}]*overflow:\s*hidden/.test(css), 'sidebar does not scroll');

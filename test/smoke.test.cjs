@@ -98,7 +98,7 @@ const labelNow = MONTHS[now.getMonth()] + ' ' + now.getFullYear();
 
 assert.strictEqual(els.viewLabel.textContent, labelNow, 'month label on load');
 assert.strictEqual(els.mainView.children[0].className, 'month-grid');
-assert.strictEqual(els.mainView.children[0].children.length, 7 + 42, 'month grid renders 7 headers + 42 cells');
+assert.strictEqual(els.mainView.children[0].children.length, 8 + 6 * 8, 'month grid renders a week-number gutter, 7 headers and 6 week rows');
 assert.strictEqual(els.calendarList.children.length, 3, 'three default calendars listed');
 assert.strictEqual(els.miniMonth.children.length, 2, 'mini month head + grid');
 assert.strictEqual(els.viewMonth.className, 'view-btn active');
